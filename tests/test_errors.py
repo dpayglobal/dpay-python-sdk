@@ -291,3 +291,14 @@ def test_header_injection_is_rejected(name: str, value: str) -> None:
     with pytest.raises(DPayValueError, match="Invalid request header"):
         api.execute(operation)
     assert transport.requests == []
+
+
+def test_nested_error_gives_the_code_and_the_message() -> None:
+    error = map_error(_response(409, '{"error":{"code":"REFUND_IN_PROGRESS","message":"In progress"}}'))
+    assert (error.error_code, error.message) == ("REFUND_IN_PROGRESS", "In progress")
+
+
+def test_top_level_code_and_message_win_over_nested_ones() -> None:
+    body = '{"code":"A","message":"a","error":{"code":"B","message":"b"}}'
+    error = map_error(_response(400, body))
+    assert (error.error_code, error.message) == ("A", "a")

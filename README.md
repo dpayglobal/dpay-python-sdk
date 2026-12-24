@@ -319,6 +319,115 @@ Apple Pay: `ApplePayRequest.init(device_info)` zwraca sesję w `result.apple_pay
 (przekaż ją do `completeMerchantValidation()` na urządzeniu); `ApplePayRequest.pay(...).with_email()`
 wysyła email płatnika.
 
+## dpay Connect
+
+`ConnectClient` jest dla platform (partnerów), które zakładają konta sprzedawcom i działają w ich imieniu. Ma własny
+klucz API - bez nazwy serwisu, Secret Hash i sum kontrolnych - i nie zmienia nic w `DPayClient`.
+
+```python
+from dpay import ConnectClient
+
+connect = ConnectClient(api_key="dp_test_...")
+```
+
+Klient asynchroniczny ma te same metody: `from dpay.aio import AsyncConnectClient`, a `iterate()` to w nim
+asynchroniczny generator (`async for`).
+
+Sprzedawcę wskazuje Twoja referencja (`ref`): litery, cyfry, `.`, `_` i `-`, najwyżej 128 znaków. O trybie (sandbox
+czy produkcja) decyduje konto partnera, nie prefiks klucza.
+
+### Onboarding sprzedawcy
+
+```python
+consents = connect.consents.list()  # pokaż zgody sprzedawcy: title, content_markdown
+
+connect.onboarding.create(
+    {
+        "partner_external_ref": "seller-42",
+        "first_name": "Jan",
+        "last_name": "Przykładowy",
+        "email": "jan@sprzedawca.example",
+        "phone": "500600700",
+        "consents": [1, 2],  # id zaakceptowanych zgód
+    }
+)
+connect.onboarding.update_company("seller-42", {"has_nip": True, "nip": "..."})  # i pozostałe pola
+
+next_action = connect.onboarding.finalize("seller-42").next_action
+if next_action is not None and next_action.url is not None:
+    return redirect(next_action.url)  # dalszy krok na stronie dpay
+```
+
+Dane segmentów to słowniki z nazwami pól API (typy `TypedDict` w `dpay.connect`, np. `CompanyData`); sprawdza je API
+(`InvalidRequestError.field_errors`), a każda aktualizacja zastępuje cały segment. Pozostałe metody:
+`update_bank_account()`, `update_identity()`, `update_representation()`, `upload_document()` (`DocumentUpload`),
+`add_beneficiary()`, `remove_beneficiary()`, a także `connect.invitations` (zaproszenia reprezentantów
+i beneficjentów) i `connect.activation` (opłata aktywacyjna i sprawdzenie właściciela rachunku).
+
+### Płatność w imieniu sprzedawcy
+
+```python
+from dpay import ConnectFee, PaymentRejectedError
+
+request = (
+    RegisterPaymentRequest.create(Money.pln(10000), TransactionType.TRANSFERS, urls)
+    .with_description("Zamówienie #1234")
+    .with_connect_fee(ConnectFee.create(Money.pln(500)))  # opcjonalnie: Twoja opłata za tę płatność
+)
+
+try:
+    payment = connect.payments.register("seller-42", request, "order-1234-1")
+    payment.redirect_url
+    payment.is_idempotent_replay  # True - płatność z wcześniejszego żądania z tym kluczem
+except PaymentRejectedError:
+    ...  # odmowa jest zapisana pod tym kluczem - kolejna próba potrzebuje nowego, np. "order-1234-2"
+```
+
+Connect obsługuje PLN i `transactionType` `transfers`. Zlecenie wypłaty, preautoryzację i płatności cykliczne SDK
+odrzuca przed wysłaniem.
+
+### Klucze idempotencji
+
+Klucz jest wymagany w `payments.register()`, `refunds.create()` i `payouts.create()`, a SDK nigdy nie tworzy go
+sam i nie ponawia żądań. Zapisz go przed wysłaniem:
+
+- błąd sieci (`TransportError`) lub 5xx (`ApiServerError`) - powtórz z tym samym kluczem i tymi samymi danymi;
+- `PAYMENT_IN_PROGRESS` lub `PAYMENT_PENDING_RECONCILIATION` (`error_code`, HTTP 409) - wynik nie jest jeszcze
+  znany, nie używaj nowego klucza;
+- odmowa płatności, nieudany zwrot lub nieudana wypłata - nowa próba potrzebuje nowego klucza.
+
+Wypłata bez obiektu wypłaty w odpowiedzi (`payout` to `None`) nie jest chroniona kluczem: powtórka po zakończeniu
+pierwszej zleca kolejną wypłatę dostępnego salda.
+
+### Zwroty, wypłaty i dane sprzedawcy
+
+```python
+from dpay import ConnectRefundRequest
+
+refund_request = ConnectRefundRequest.create(payment.transaction_id, Money.pln(2500)).with_reason("Zwrot towaru")
+if connect.refunds.preview("seller-42", refund_request).can_request:
+    refund = connect.refunds.create("seller-42", refund_request, "refund-77")
+    refund.is_succeeded  # is_failed, is_pending - wtedy powtórz z tym samym kluczem
+
+payout = connect.payouts.create("seller-42", "payout-2026-12-01")  # całe dostępne saldo
+payout.is_failed
+
+connect.merchants.get("seller-42").balance
+for transaction in connect.merchants.iterate_transactions("seller-42"):
+    transaction.value  # np. "100.00"; refunded_amount_minor - grosze
+connect.merchants.account_frame("seller-42").embed_url  # panel sprzedawcy do osadzenia w iframe
+```
+
+Nieudany zwrot i nieudana wypłata to wynik, nie wyjątek - sprawdź `is_failed`. Zwroty płatności produkcyjnych API
+odrzuca obecnie kodem `CONNECT_LIVE_REFUND_NOT_READY`.
+
+### Webhooki partnera
+
+`WebhookVerifier` działa tak samo jak dla sprzedawcy. Zdarzenia partnera (`WebhookEventType.PARTNER`) mają obiekty
+`merchant`, `reverification`, `authorization`, `connect_seller_agreement`, `invitation` i `partner_payout`,
+a sprzedawcę wskazuje `merchant_ref`. Endpoint partnera i adres podany w płatności (`with_webhook()`) mają różne
+sekrety `whsec_...` - weryfikuj każdy adres jego sekretem.
+
 ## Obsługa błędów
 
 Wszystkie wyjątki SDK dziedziczą po `DPayError`.
@@ -368,6 +477,10 @@ Odmowa karty z HTTP 200 (`success: false`) rzuca `CardPaymentError`: `error_code
 | `timeout` | `int` | Timeout HTTP w sekundach (domyślnie 30) |
 | `http_client` | `HttpClient` | Własny transport (proxy, retry, testy) |
 | `base_urls` | `dict[str, str]` | Nadpisanie hostów API, klucze: `api_payments`, `panel`, `gateway` |
+
+`ConnectClient` przyjmuje `api_key` (wymagane, `dp_live_...` lub `dp_test_...`) zamiast `service` i `secret_hash`;
+pozostałe opcje są takie same. Klucz jest ukryty w `repr()` i nie da się go zapisać przez `pickle`, ale własny
+`http_client` dostaje go w nagłówku `Authorization` - nie zapisuj tego nagłówka w logach.
 
 ## Testowanie integracji
 

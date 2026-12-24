@@ -60,6 +60,28 @@ i parsowanie odpowiedzi) oraz wspólne `tests/fixtures/api_vectors.json`.
   `PayoutPosition.is_valid_polish_iban()`.
 - `tests/fixtures/api_vectors.json`: wektory IPN transfer, dcb i alias_update, sum list i szczegółów
   wypłat oraz `server_trim` (przycinanie łańcuchów przez API panelu: wejście, wysłane body, suma kontrolna).
+- **dpay Connect** - `ConnectClient` i `dpay.aio.AsyncConnectClient` dla platform działających w imieniu
+  sprzedawców (klucz API partnera zamiast nazwy serwisu i Secret Hash):
+  - `consents`, `onboarding` (szkic, segmenty danych, dokumenty, beneficjenci, `finalize()`), `invitations`
+    i `activation`;
+  - `merchants`: lista, saldo, transakcje, rozliczenia i `account_frame()`; listy mają `list()` ze stronami
+    (`CursorPage`) i `iterate()`;
+  - `payments.register()` w imieniu sprzedawcy - ten sam `RegisterPaymentRequest`, opcjonalna opłata partnera
+    `with_connect_fee(ConnectFee)`; `DPayClient` odrzuca żądanie z tą opłatą;
+  - `refunds.create()` i `preview()` oraz `payouts.create()`; nieudany zwrot i nieudana wypłata (HTTP 409)
+    to wynik, nie wyjątek;
+  - klucz idempotencji jest wymaganym argumentem, a `RegisteredPayment.is_idempotent_replay`
+    i `PaymentRejectedError.is_idempotent_replay` rozpoznają odpowiedź powtórzoną (`Idempotent-Replay`);
+  - klucz API jest ukryty w `repr()` i śladach wyjątków, nie da się go zapisać przez `pickle`, a żądania z nim
+    nie podążają za przekierowaniami.
+- Webhooki partnera: 9 typów zdarzeń w `WebhookEventType.PARTNER` oraz `WebhookEvent.merchant`, `reverification`,
+  `authorization`, `connect_seller_agreement`, `invitation` i `partner_payout`. API zdarzeń i `WebhookTarget`
+  przyjmują nadal tylko typy sprzedawcy.
+- `ApiError.error_code` i komunikat także z błędu zagnieżdżonego `{"error": {"code", "message"}}`.
+- `UrllibHttpClient` rzuca `TransportError` także, gdy połączenie zerwie się w trakcie odpowiedzi (wcześniej
+  np. `http.client.IncompleteRead`).
+- `tests/fixtures/connect_vectors.json`: wspólne przypadki dpay Connect dla wszystkich SDK dpay (żądania,
+  odpowiedzi, błędy i webhooki; format w kluczu `_format`).
 
 ### Changed
 

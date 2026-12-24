@@ -19,6 +19,7 @@ from dpay.webhook.event_type import WebhookEventType
 if TYPE_CHECKING:
     from dpay.blik.registration import BlikAliasRegistration
     from dpay.card.recurring import CardRecurringRegistration
+    from dpay.connect.requests import ConnectFee
     from dpay.recurring.registration import RecurringRegistration
     from dpay.webhook.target import WebhookTarget
 
@@ -74,6 +75,7 @@ class RegisterPaymentRequest:
         self.products: Sequence[Mapping[str, Any]] | None = None
         self.efaktura: bool | None = None
         self.invoice: InvoiceDetails | None = None
+        self.connect_fee: ConnectFee | None = None
 
     @classmethod
     def create(cls, amount: Money, transaction_type: str, urls: ReturnUrls) -> RegisterPaymentRequest:
@@ -300,13 +302,41 @@ class RegisterPaymentRequest:
         self.invoice = invoice
         return self
 
+    def with_connect_fee(self, fee: ConnectFee) -> RegisterPaymentRequest:
+        """Partner fee of this payment.
+
+        Only for payments registered with ``ConnectClient`` - ``DPayClient`` rejects a request that carries
+        it.
+        """
+        self.connect_fee = fee
+        return self
+
     def to_api(self, service: str) -> dict[str, Any]:
+        """Body of a merchant registration (``DPayClient``), without the checksum."""
+        if self.connect_fee is not None:
+            raise DPayValueError("A Connect fee can be used only with ConnectClient")
+        return {"service": service, **self._body()}
+
+    def to_connect_api(self) -> dict[str, Any]:
+        """Body of an on-behalf registration (``ConnectClient``): no service and no checksum.
+
+        Rejects what dpay Connect does not support; the choice of payment methods is checked by the API.
+        """
+        self._assert_connect_scope()
+        body = self._body()
+        if self.connect_fee is not None:
+            fee = self.connect_fee.to_api()
+            if not fee:
+                raise DPayValueError("Connect fee needs an amount or an allocation")
+            body["connect"] = fee
+        return body
+
+    def _body(self) -> dict[str, Any]:
         self._assert_recurring_combination()
         self._assert_direct_channel()
         self._assert_efaktura_combination()
 
         body: dict[str, Any] = {
-            "service": service,
             "value": self.amount.to_decimal(),
             "transactionType": self.transaction_type,
             "url_success": self.urls.success,
@@ -396,6 +426,24 @@ class RegisterPaymentRequest:
             body["reference"] = self.reference
 
         return body
+
+    def _assert_connect_scope(self) -> None:
+        if self.amount.currency != Currency.PLN:
+            raise DPayValueError("Payment amount must be in PLN - dpay Connect supports no other currency")
+        if self.transaction_type != TransactionType.TRANSFERS:
+            raise DPayValueError('dpay Connect supports only transactionType "transfers"')
+        unsupported: list[tuple[str, object]] = [
+            ("payout", self.payout),
+            ("authorize_only", True if self.authorize_only else None),
+            ("recurring_registration", self.recurring_registration),
+            ("recurring_alias", self.recurring_alias),
+            ("register_card_recurring", self.card_recurring),
+            ("card_recurring_alias", self.card_recurring_alias),
+            ("card_recurring_operation", self.card_recurring_operation),
+        ]
+        for field, value in unsupported:
+            if value is not None:
+                raise DPayValueError(f"{field} is not supported by dpay Connect")
 
     def _assert_amount_currency(self, currency_code: str) -> None:
         Currency.assert_valid(currency_code)
