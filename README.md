@@ -409,7 +409,7 @@ if connect.refunds.preview("seller-42", refund_request).can_request:
     refund = connect.refunds.create("seller-42", refund_request, "refund-77")
     refund.is_succeeded  # is_failed, is_pending - wtedy powtórz z tym samym kluczem
 
-payout = connect.payouts.create("seller-42", "payout-2026-12-01")  # całe dostępne saldo
+payout = connect.payouts.create("seller-42", "payout-seller-42-2026-12-01")  # całe dostępne saldo
 payout.is_failed
 
 connect.merchants.get("seller-42").balance

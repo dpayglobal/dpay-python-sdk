@@ -537,7 +537,8 @@ class MerchantTransaction(ConnectModel):
 
     For a seller you onboarded the list also holds refunds, captures and balance charges: their ``payment_id``
     has a prefix (e.g. ``ZWROT-``, ``CAPTURE-``, ``CHARGE-``) and the value can be negative, so summing the
-    values gives net movements, not sales.
+    values gives net movements, not sales. A refund of a Connect payment adds no row, it only raises
+    ``refunded_amount_minor``.
     """
 
     # Expired or cancelled.

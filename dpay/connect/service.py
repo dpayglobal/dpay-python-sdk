@@ -367,7 +367,8 @@ class ConnectPayoutService:
         another one. A new attempt after a failed payout needs a new key. The SDK never repeats a request on
         its own.
 
-        ``idempotency_key`` - 1-100 characters: letters, digits, ``_``, ``.``, ``:``, ``-``.
+        ``idempotency_key`` - 1-100 characters: letters, digits, ``_``, ``.``, ``:``, ``-``; unique across all
+        your sellers.
         """
         return cast(ConnectPayoutResult, self._api.execute(ops.create_payout(ref, idempotency_key)))
 
