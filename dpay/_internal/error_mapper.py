@@ -23,12 +23,17 @@ def map_error(response: ApiResponse) -> ApiError:
     raw_body = response.body
     decoded = response.decode_json()
     data: dict[str, Any] = decoded if isinstance(decoded, dict) else {}
+    # One API error family nests the code and the message: {"error": {"code", "message"}}
+    raw_nested = data.get("error")
+    nested: dict[str, Any] = raw_nested if isinstance(raw_nested, dict) else {}
 
     message = "Unexpected API error"
     if isinstance(data.get("message"), str):
         message = data["message"]
     elif isinstance(data.get("msg"), str):
         message = data["msg"]
+    elif isinstance(nested.get("message"), str):
+        message = nested["message"]
 
     # Cards API and webhook errors carry ``code`` (e.g. CHECKSUM_REQUIRED, WEBHOOK_URL_INVALID)
     error_code: str | None = None
@@ -36,6 +41,8 @@ def map_error(response: ApiResponse) -> ApiError:
         error_code = data["code"]
     elif isinstance(data.get("errorcode"), str):
         error_code = data["errorcode"]
+    elif isinstance(nested.get("code"), str):
+        error_code = nested["code"]
     reason = data["reason"] if isinstance(data.get("reason"), str) else None
     field_errors = _normalize_field_errors(data.get("errors"))
     # Payments API: the transaction created before the error and the card decline (declined saved-card charge)

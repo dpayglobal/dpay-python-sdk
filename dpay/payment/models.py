@@ -178,17 +178,24 @@ def _non_empty_string(data: dict[str, Any], key: str) -> str | None:
 
 
 class RegisteredPayment:
-    def __init__(self, raw: dict[str, Any], currency: str = Currency.PLN) -> None:
+    def __init__(
+        self, raw: dict[str, Any], currency: str = Currency.PLN, is_idempotent_replay: bool = False
+    ) -> None:
         self.raw = raw
         # Currency of the registered amount (for ``paid_transaction``).
         self.currency = _valid_currency(currency)
         self.transaction_id = _string_or_empty(raw, "transactionId")
         self.message = _string_or_empty(raw, "msg")
         self.ipksef = _strict_string_or_none(raw, "ipksef")
+        # True when no new payment was registered: the API repeated its answer to an earlier request with the
+        # same idempotency key (dpay Connect only).
+        self.is_idempotent_replay = is_idempotent_replay
 
     @classmethod
-    def from_api(cls, data: dict[str, Any], currency: str = Currency.PLN) -> RegisteredPayment:
-        return cls(data, currency)
+    def from_api(
+        cls, data: dict[str, Any], currency: str = Currency.PLN, is_idempotent_replay: bool = False
+    ) -> RegisteredPayment:
+        return cls(data, currency, is_idempotent_replay)
 
     @property
     def multibanco(self) -> MultibancoReference | None:

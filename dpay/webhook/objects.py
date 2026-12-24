@@ -4,39 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from dpay._internal.php import is_php_int
-from dpay.currency import Currency
+from dpay._internal.fields import currency as _currency
+from dpay._internal.fields import dict_or_none as _dict_or_none
+from dpay._internal.fields import int_or_none as _int_or_none
+from dpay._internal.fields import money as _money
+from dpay._internal.fields import string as _string
 from dpay.money import Money
 from dpay.webhook.failure import Failure
-
-
-def _string(data: dict[str, Any], key: str) -> str | None:
-    value = data.get(key)
-    if isinstance(value, str):
-        return value
-    return str(value) if is_php_int(value) else None
-
-
-def _int_or_none(data: dict[str, Any], key: str) -> int | None:
-    value = data.get(key)
-    return value if is_php_int(value) else None
-
-
-def _dict_or_none(data: dict[str, Any], key: str) -> dict[str, Any] | None:
-    value = data.get(key)
-    return value if isinstance(value, dict) else None
-
-
-def _currency(data: dict[str, Any]) -> str:
-    """``currency`` of the object, PLN when missing or invalid."""
-    currency = data.get("currency")
-    return currency if isinstance(currency, str) and Currency.is_valid(currency) else Currency.PLN
-
-
-def _money(data: dict[str, Any], key: str, currency: str) -> Money:
-    """Amount in minor units (an integer in the payload); 0 when missing."""
-    minor = data.get(key)
-    return Money.of(minor if isinstance(minor, int) and is_php_int(minor) else 0, currency)
 
 
 def _failure(data: dict[str, Any]) -> Failure | None:
@@ -172,7 +146,8 @@ class RefundObject:
 
     @property
     def id(self) -> str | None:
-        """Refund ID (``ZWROT-...``); ``None`` for a refund rejected before it was created."""
+        """Refund ID (``ZWROT-...``, for a dpay Connect refund the UUID of ``ConnectRefund.id``); ``None`` for
+        a refund rejected before it was created."""
         return _string(self.raw, "id")
 
     @property
@@ -347,3 +322,168 @@ class PayoutObject:
     def failure(self) -> Failure | None:
         """In payout.failed: ``payout_failed``, ``provider_code`` tells what happened to the funds."""
         return _failure(self.raw)
+
+
+class MerchantObject:
+    """The ``merchant`` object of merchant.updated events (dpay Connect partner)."""
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> MerchantObject:
+        return cls(data)
+
+    @property
+    def id(self) -> str:
+        """The partner's reference of the seller, equal to ``WebhookEvent.merchant_ref``."""
+        return _string(self.raw, "id") or ""
+
+    @property
+    def status(self) -> str | None:
+        """Onboarding status (``dpay.connect.OnboardingStatus``); the list is open."""
+        return _string(self.raw, "status")
+
+    @property
+    def channel(self) -> str | None:
+        """Channel key."""
+        return _string(self.raw, "channel")
+
+
+class ReverificationObject:
+    """The ``reverification`` object of reverification.submitted events (dpay Connect partner)."""
+
+    STATUS_SUBMITTED = "submitted"
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> ReverificationObject:
+        return cls(data)
+
+    @property
+    def id(self) -> str:
+        return _string(self.raw, "id") or ""
+
+    @property
+    def status(self) -> str | None:
+        return _string(self.raw, "status")
+
+
+class AuthorizationObject:
+    """The ``authorization`` object of authorization.revoked events (dpay Connect partner): the seller
+    withdrew all consents. It has no ID."""
+
+    STATUS_REVOKED = "revoked"
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> AuthorizationObject:
+        return cls(data)
+
+    @property
+    def status(self) -> str | None:
+        return _string(self.raw, "status")
+
+    @property
+    def revoked_at(self) -> str | None:
+        return _string(self.raw, "revoked_at")
+
+
+class ConnectSellerAgreementObject:
+    """The ``connect_seller_agreement`` object of connect.seller_agreement.accepted events (dpay Connect
+    partner)."""
+
+    STATUS_ACCEPTED = "accepted"
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> ConnectSellerAgreementObject:
+        return cls(data)
+
+    @property
+    def id(self) -> str:
+        return _string(self.raw, "id") or ""
+
+    @property
+    def status(self) -> str | None:
+        return _string(self.raw, "status")
+
+    @property
+    def channel(self) -> str | None:
+        """Channel key; may be an empty string."""
+        return _string(self.raw, "channel")
+
+    @property
+    def accepted_at(self) -> str | None:
+        return _string(self.raw, "accepted_at")
+
+
+class InvitationObject:
+    """The ``invitation`` object of invitation.* events (dpay Connect partner).
+
+    Decide by the event type: invitation.signed usually carries the status ``completed``.
+    """
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> InvitationObject:
+        return cls(data)
+
+    @property
+    def id(self) -> str | None:
+        """Your ``external_ref`` of the invitation (not its numeric ID); ``None`` when it was created without
+        one."""
+        return _string(self.raw, "id")
+
+    @property
+    def role(self) -> str | None:
+        """``representative`` or ``beneficial_owner``."""
+        return _string(self.raw, "role")
+
+    @property
+    def status(self) -> str | None:
+        return _string(self.raw, "status")
+
+
+class PartnerPayoutObject:
+    """The ``partner_payout`` object of partner_payout.* events: a payout of the partner itself, without
+    ``merchant_ref``."""
+
+    STATUS_PENDING = "pending"
+    STATUS_PAID = "paid"
+    STATUS_DECLINED = "declined"
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        self.raw = raw
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> PartnerPayoutObject:
+        return cls(data)
+
+    @property
+    def id(self) -> str:
+        return _string(self.raw, "id") or ""
+
+    @property
+    def status(self) -> str | None:
+        return _string(self.raw, "status")
+
+    @property
+    def currency(self) -> str:
+        return _currency(self.raw)
+
+    @property
+    def amount(self) -> Money:
+        return _money(self.raw, "amount", self.currency)
+
+    @property
+    def paid_at(self) -> str | None:
+        return _string(self.raw, "paid_at")

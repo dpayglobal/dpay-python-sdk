@@ -105,15 +105,19 @@ class PaymentRejectedError(ApiError):
         raw_body: str = "",
         transaction_id: str | None = None,
         error_description: str | None = None,
+        is_idempotent_replay: bool = False,
     ) -> None:
         super().__init__(
             message, http_status, error_code, field_errors, raw_body, transaction_id=transaction_id
         )
         # Provider's description of the decline, when it sent one.
         self.error_description = error_description
+        # True when the API repeated the decline of an earlier request with the same idempotency key (dpay
+        # Connect only) - a new attempt needs a new key.
+        self.is_idempotent_replay = is_idempotent_replay
 
     @classmethod
-    def from_api(cls, data: dict[str, Any]) -> PaymentRejectedError:
+    def from_api(cls, data: dict[str, Any], is_idempotent_replay: bool = False) -> PaymentRejectedError:
         raw_message = data.get("msg")
         message = raw_message if isinstance(raw_message, str) else "Payment rejected"
         additional = data.get("additionalInfo")
@@ -130,6 +134,7 @@ class PaymentRejectedError(ApiError):
             php_json_encode(data),
             php_strval(transaction_id) if is_scalar(transaction_id) else None,
             raw_description if isinstance(raw_description, str) else None,
+            is_idempotent_replay,
         )
 
 

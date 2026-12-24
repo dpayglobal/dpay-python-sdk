@@ -2,7 +2,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from dpay.webhook.objects import PaymentObject, PayoutObject, RecurringPaymentObject, RefundObject
+from dpay.webhook.objects import (
+    AuthorizationObject,
+    ConnectSellerAgreementObject,
+    InvitationObject,
+    MerchantObject,
+    PartnerPayoutObject,
+    PaymentObject,
+    PayoutObject,
+    RecurringPaymentObject,
+    RefundObject,
+    ReverificationObject,
+)
 
 
 def _string(raw: dict[str, Any], key: str) -> str | None:
@@ -14,7 +25,9 @@ class WebhookEvent:
     """Webhook event envelope: ``{id, type, api_version, created, livemode, service, [merchant_ref], data}``.
 
     ``data.object`` is available as a dict (``object``) and as a typed model of its kind: ``payment``,
-    ``refund``, ``recurring_payment``, ``payout`` - amounts in minor units.
+    ``refund``, ``recurring_payment``, ``payout`` - amounts in minor units. Events sent only to a dpay Connect
+    partner have ``merchant``, ``reverification``, ``authorization``, ``connect_seller_agreement``,
+    ``invitation`` and ``partner_payout``.
     """
 
     def __init__(self, raw: dict[str, Any]) -> None:
@@ -47,12 +60,13 @@ class WebhookEvent:
 
     @property
     def service(self) -> str | None:
-        """Service name, ``None`` for account events (payouts) and test events."""
+        """Service name, ``None`` for account events (payouts), partner events and test events."""
         return _string(self.raw, "service")
 
     @property
     def merchant_ref(self) -> str | None:
-        """Merchant reference, present only in events sent to a dpay Connect partner."""
+        """Reference of the seller (the ``ref`` of the Connect client), present only in events sent to a dpay
+        Connect partner; ``None`` for the partner's own payouts and test events."""
         return _string(self.raw, "merchant_ref")
 
     @property
@@ -63,7 +77,9 @@ class WebhookEvent:
 
     @property
     def object_type(self) -> str | None:
-        """``payment``, ``refund``, ``recurring_payment``, ``payout`` or ``webhook_endpoint``."""
+        """``payment``, ``refund``, ``recurring_payment``, ``payout``, ``webhook_endpoint``, and for a dpay
+        Connect partner also ``merchant``, ``reverification``, ``authorization``,
+        ``connect_seller_agreement``, ``invitation``, ``partner_payout``."""
         return _string(self.object, "object")
 
     @property
@@ -87,6 +103,41 @@ class WebhookEvent:
     def payout(self) -> PayoutObject | None:
         """The ``payout`` object of payout.* events; ``None`` for other objects."""
         return PayoutObject.from_api(self.object) if self.object_type == "payout" else None
+
+    @property
+    def merchant(self) -> MerchantObject | None:
+        """The ``merchant`` object of merchant.updated events; ``None`` for other objects."""
+        return MerchantObject.from_api(self.object) if self.object_type == "merchant" else None
+
+    @property
+    def reverification(self) -> ReverificationObject | None:
+        """The ``reverification`` object of reverification.submitted events; ``None`` for other objects."""
+        return ReverificationObject.from_api(self.object) if self.object_type == "reverification" else None
+
+    @property
+    def authorization(self) -> AuthorizationObject | None:
+        """The ``authorization`` object of authorization.revoked events; ``None`` for other objects."""
+        return AuthorizationObject.from_api(self.object) if self.object_type == "authorization" else None
+
+    @property
+    def connect_seller_agreement(self) -> ConnectSellerAgreementObject | None:
+        """The ``connect_seller_agreement`` object of connect.seller_agreement.accepted events; ``None`` for
+        other objects."""
+        return (
+            ConnectSellerAgreementObject.from_api(self.object)
+            if self.object_type == "connect_seller_agreement"
+            else None
+        )
+
+    @property
+    def invitation(self) -> InvitationObject | None:
+        """The ``invitation`` object of invitation.* events; ``None`` for other objects."""
+        return InvitationObject.from_api(self.object) if self.object_type == "invitation" else None
+
+    @property
+    def partner_payout(self) -> PartnerPayoutObject | None:
+        """The ``partner_payout`` object of partner_payout.* events; ``None`` for other objects."""
+        return PartnerPayoutObject.from_api(self.object) if self.object_type == "partner_payout" else None
 
 
 class EventPage:

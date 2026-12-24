@@ -11,8 +11,9 @@ from dpay.webhook.event_type import WebhookEventType
 class WebhookTarget:
     """Per-request webhook address - the ``webhook`` object of a payment registration, refund or capture.
 
-    Events of that payment go to this URL, signed with the service's webhook secret, on top of the
-    endpoints configured in the panel. An empty ``events`` list means every event the request allows.
+    Events of that payment go to this URL, signed with the service's webhook secret (dpay Connect: with the
+    partner's secret for request addresses), on top of the endpoints configured in the panel. An empty
+    ``events`` list means every event the request allows.
     """
 
     def __init__(self, url: str, events: Sequence[str] = ()) -> None:
