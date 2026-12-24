@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from dpay.exceptions import DPayError, TransportError
+from dpay.http._errors import network_cause
 from dpay.http.models import ApiRequest, ApiResponse
 
 DEFAULT_TIMEOUT = 30
@@ -35,7 +36,7 @@ class HttpxAsyncHttpClient:
                 content=request.body.encode("utf-8") if request.body is not None else None,
             )
         except self._request_error as error:
-            raise TransportError(f"HTTP request failed: {error}") from error
+            raise TransportError(f"HTTP request failed: {error}") from network_cause(error, request)
         return ApiResponse(response.status_code, dict(response.headers), response.text)
 
     async def aclose(self) -> None:

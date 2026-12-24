@@ -3,13 +3,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from dpay._internal import client_options
 from dpay._internal.base_urls import BaseUrls
-from dpay._internal.php import is_php_int
 from dpay.exceptions import DPayValueError
 
 KNOWN_OPTIONS = ("service", "secret_hash", "timeout", "http_client", "base_urls")
 
-DEFAULT_TIMEOUT = 30
+DEFAULT_TIMEOUT = client_options.DEFAULT_TIMEOUT
 
 
 class Config:
@@ -29,9 +29,7 @@ class Config:
 
     @classmethod
     def from_dict(cls, options: Mapping[str, Any]) -> Config:
-        for key in options:
-            if key not in KNOWN_OPTIONS:
-                raise DPayValueError(f'Unknown option "{key}"')
+        client_options.assert_known(options, KNOWN_OPTIONS)
 
         service = options.get("service")
         if not isinstance(service, str) or service == "":
@@ -41,23 +39,10 @@ class Config:
         if not isinstance(secret_hash, str) or secret_hash == "":
             raise DPayValueError('Option "secret_hash" is required and must be a non-empty string')
 
-        timeout = options.get("timeout")
-        timeout = DEFAULT_TIMEOUT if timeout is None else timeout
-        if not is_php_int(timeout) or timeout < 1:
-            raise DPayValueError('Option "timeout" must be a positive integer')
-
-        http_client = options.get("http_client")
-        if http_client is not None and not callable(getattr(http_client, "request", None)):
-            raise DPayValueError('Option "http_client" must implement HttpClient')
-
-        overrides = options.get("base_urls")
-        overrides = {} if overrides is None else overrides
-        if not isinstance(overrides, Mapping):
-            raise DPayValueError('Option "base_urls" must be a mapping')
-        normalized: dict[str, str] = {}
-        for host, url in overrides.items():
-            if not isinstance(url, str) or url == "":
-                raise DPayValueError("Base URLs must be non-empty strings")
-            normalized[str(host)] = url
-
-        return cls(service, secret_hash, timeout, http_client, BaseUrls(normalized))
+        return cls(
+            service,
+            secret_hash,
+            client_options.read_timeout(options),
+            client_options.read_http_client(options),
+            client_options.read_base_urls(options),
+        )

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from types import TracebackType
 from typing import Any
 
 from dpay._internal.requestor import AsyncApiRequestor
+from dpay.aio._base import AsyncClientBase
 from dpay.bank.service import AsyncBankService
 from dpay.blik.service import AsyncBlikService
 from dpay.card.service import AsyncCardService
@@ -19,7 +19,7 @@ from dpay.version import SDK_VERSION
 from dpay.webhook.service import AsyncEventService
 
 
-class AsyncDPayClient:
+class AsyncDPayClient(AsyncClientBase):
     VERSION = SDK_VERSION
 
     def __init__(
@@ -52,19 +52,3 @@ class AsyncDPayClient:
         self.payouts = AsyncPayoutService(api)
         self.recurring = AsyncRecurringService(api)
         self.events = AsyncEventService(api)
-
-    async def aclose(self) -> None:
-        closer = getattr(self._transport, "aclose", None)
-        if callable(closer):
-            await closer()
-
-    async def __aenter__(self) -> AsyncDPayClient:
-        return self
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        await self.aclose()
